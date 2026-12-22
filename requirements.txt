@@ -1,0 +1,5 @@
+# Dépendances minimales du projet
+# Le cœur du système multi-agents s'appuie sur la bibliothèque standard Python (>= 3.10).
+
+# Tests unitaires et d'intégration
+pytest>=7.0.0

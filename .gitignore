@@ -1,0 +1,37 @@
+# Fichiers compilés et caches Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+ENV/
+
+# Distribution et empaquetage
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Outils de test et couverture
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Journaux et sorties de simulation
+*.log
+logs/
+outputs/
+
+# Environnements et éditeurs
+.env
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
