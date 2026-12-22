@@ -77,3 +77,15 @@ python -c "import src, src.agents, src.environment, src.communication, src.simul
 # Exécuter les tests
 pytest
 ```
+
+## États et transitions des agents d'intersection
+
+Chaque `AgentIntersection` gère les feux de circulation (`VERT`, `ORANGE`, `ROUGE`) selon un cycle strict à 4 phases garantissant qu'aucun axe orthogonal (Nord-Sud vs Est-Ouest) ne soit actif simultanément :
+
+| Phase actuelle | Axe Nord / Sud | Axe Est / Ouest | Phase suivante autorisée | Condition de durée |
+| :--- | :---: | :---: | :--- | :--- |
+| `NORD_SUD_VERT` | `VERT` | `ROUGE` | `NORD_SUD_ORANGE` | $\ge$ `duree_min_vert` (forcée à `duree_max_vert`) |
+| `NORD_SUD_ORANGE` | `ORANGE` | `ROUGE` | `EST_OUEST_VERT` | $\ge$ `duree_orange` |
+| `EST_OUEST_VERT` | `ROUGE` | `VERT` | `EST_OUEST_ORANGE` | $\ge$ `duree_min_vert` (forcée à `duree_max_vert`) |
+| `EST_OUEST_ORANGE` | `ROUGE` | `ORANGE` | `NORD_SUD_VERT` | $\ge$ `duree_orange` |
+
