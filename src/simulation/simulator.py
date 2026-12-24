@@ -183,10 +183,11 @@ class SimulateurTrafic:
             vehicule.etat = EtatVehicule.EN_ATTENTE
             return
 
-        # Feu vert : recherche la route suivante vers la destination
+        # Feu vert : recherche la route suivante vers la destination (sans demi-tour)
         route_suivante_id = self._trouver_route_suivante(
             origine_id=route.destination_id,
             destination_finale_id=vehicule.destination_id,
+            intersection_precedente_id=route.origine_id,
         )
         if route_suivante_id is None:
             distance_jusqu_arret = route.longueur - vehicule.progression
@@ -235,9 +236,12 @@ class SimulateurTrafic:
         return agent.feux[direction]  # type: ignore[index]
 
     def _trouver_route_suivante(
-        self, origine_id: str, destination_finale_id: str
+        self,
+        origine_id: str,
+        destination_finale_id: str,
+        intersection_precedente_id: Optional[str] = None,
     ) -> Optional[str]:
-        """Recherche déterministe (BFS) de la prochaine route accessible vers la destination."""
+        """Recherche déterministe (BFS) de la prochaine route accessible sans demi-tour."""
         if origine_id == destination_finale_id:
             return None
 
@@ -251,6 +255,12 @@ class SimulateurTrafic:
                 key=lambda r: r.id,
             )
             for route in routes_accessibles:
+                if (
+                    premiere_route is None
+                    and intersection_precedente_id is not None
+                    and route.destination_id == intersection_precedente_id
+                ):
+                    continue
                 prochaine_etape = premiere_route if premiere_route is not None else route.id
                 if route.destination_id == destination_finale_id:
                     return prochaine_etape
