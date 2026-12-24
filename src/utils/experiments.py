@@ -48,6 +48,17 @@ class ResultatExperience:
     metriques: ResultatMetriques
 
 
+def _atteignable(reseau: ReseauRoutier, depart: str, arrivee: str) -> bool:
+    """Indique si une suite de routes mène de `depart` à `arrivee`."""
+    vus, pile = {depart}, [depart]
+    while pile:
+        for route in reseau.obtenir_routes_accessibles(pile.pop()):
+            if route.destination_id not in vus:
+                vus.add(route.destination_id)
+                pile.append(route.destination_id)
+    return arrivee in vus
+
+
 def generer_vehicules_aleatoires(
     reseau: ReseauRoutier,
     nombre_vehicules: int,
@@ -74,7 +85,9 @@ def generer_vehicules_aleatoires(
         voie = rng.choice(route.voies)
         # Chercher les destinations atteignables depuis la fin de cette route
         destinations_possibles = sorted(
-            iid for iid in reseau.intersections if iid != route.origine_id
+            iid
+            for iid in reseau.intersections
+            if iid != route.origine_id and _atteignable(reseau, route.destination_id, iid)
         )
         if not destinations_possibles:
             continue

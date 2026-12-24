@@ -3,9 +3,11 @@
 import json
 from pathlib import Path
 
+from main import construire_reseau_demonstration
 from src.agents import GestionnaireVehicules, PhaseCirculation, Vehicule
 from src.environment import Direction, Intersection, Position, ReseauRoutier, Route, Voie
 from src.simulation import StrategieCycleFixe
+from src.utils.experiments import generer_vehicules_aleatoires
 from src.utils import (
     CollecteurMetriques,
     ScenarioTrafic,
@@ -240,3 +242,20 @@ def test_export_resultats_json_et_resume(tmp_path: Path) -> None:
     assert "Export Test" in resume
     assert "Temps d'attente moyen" in resume
     assert "Débit de circulation" in resume
+
+
+def test_generation_destinations_atteignables() -> None:
+    """Chaque véhicule généré doit pouvoir rejoindre sa destination."""
+    reseau = construire_reseau_demonstration()
+    for graine in range(200):
+        gestionnaire = generer_vehicules_aleatoires(reseau, 12, graine=graine)
+        assert len(gestionnaire.vehicules) == 12
+        for vehicule in gestionnaire.vehicules.values():
+            depart = reseau.obtenir_route(vehicule.route_id).destination_id
+            vus, pile = {depart}, [depart]
+            while pile:
+                for route in reseau.obtenir_routes_accessibles(pile.pop()):
+                    if route.destination_id not in vus:
+                        vus.add(route.destination_id)
+                        pile.append(route.destination_id)
+            assert vehicule.destination_id in vus, (graine, vehicule.id)
