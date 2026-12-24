@@ -225,3 +225,21 @@ def test_absence_superposition_interdite_entre_vehicules() -> None:
 
     # La position de V4 doit être restée inchangée après le rollback
     assert gestionnaire.obtenir_vehicule("V4").progression == 30.0
+
+
+def test_attribut_prioritaire_vehicule() -> None:
+    """Vérifie la gestion de l'attribut de priorité pour les véhicules d'urgence."""
+    reseau = _creer_reseau_test()
+
+    vehicule_standard = Vehicule("V_STD", "R1", 0, 10.0, "I3", Direction.EST)
+    vehicule_standard.valider_dans_reseau(reseau)
+    assert vehicule_standard.prioritaire is False
+    assert vehicule_standard.est_prioritaire() is False
+
+    ambulance = Vehicule("AMB_1", "R1", 0, 20.0, "I3", Direction.EST, prioritaire=True)
+    ambulance.valider_dans_reseau(reseau)
+    assert ambulance.prioritaire is True
+    assert ambulance.est_prioritaire() is True
+
+    with pytest.raises(PositionVehiculeInvalideError):
+        Vehicule("V_ERR", "R1", 0, 0.0, "I3", Direction.EST, prioritaire="oui")  # type: ignore[arg-type]
