@@ -17,6 +17,7 @@ from src.agents import (
     Vehicule,
     valider_absence_conflit,
 )
+from src.communication import CoordinateurTrafic
 from src.environment import ReseauRoutier
 from src.simulation.baseline import StrategieCycleFixe
 from src.simulation.exceptions import ConfigurationSimulationInvalideError
@@ -44,6 +45,8 @@ class SimulateurTrafic:
         strategie: Optional[StrategieCycleFixe] = None,
         vitesse_vehicule: float = 10.0,
         distance_securite: float = 5.0,
+        coordinateur: Optional[CoordinateurTrafic] = None,
+        mode_adaptatif: bool = False,
     ) -> None:
         if not math.isfinite(vitesse_vehicule) or vitesse_vehicule <= 0:
             raise ConfigurationSimulationInvalideError(
@@ -67,6 +70,8 @@ class SimulateurTrafic:
         self._strategie = strategie if strategie is not None else StrategieCycleFixe()
         self._vitesse = vitesse_vehicule
         self._distance_securite = distance_securite
+        self._coordinateur = coordinateur
+        self._mode_adaptatif = mode_adaptatif
         self._temps_total = 0.0
         self._nombre_pas = 0
         self._historique: list[InstantaneSimulation] = []
@@ -98,6 +103,21 @@ class SimulateurTrafic:
             agent = self._agents[agent_id]
             agent.mettre_a_jour(dt)
             valider_absence_conflit(agent.feux)
+
+        # 1b. Décisions adaptatives locales ou coordonnées (si activées)
+        if self._coordinateur is not None:
+            self._coordinateur.coordonner_etape(
+                gestionnaire_vehicules=self._gestionnaire,
+                horodatage=self._temps_total + dt,
+            )
+        elif self._mode_adaptatif:
+            for agent_id in sorted(self._agents.keys()):
+                agent = self._agents[agent_id]
+                perception = agent.percevoir(self._gestionnaire)
+                phase_cible = agent.decider(perception)
+                if phase_cible is not None:
+                    agent.transitionner_vers(phase_cible)
+                    valider_absence_conflit(agent.feux)
 
         # 2. Déplacement des véhicules (de l'avant vers l'arrière sur chaque voie)
         distance_pas = self._vitesse * dt
