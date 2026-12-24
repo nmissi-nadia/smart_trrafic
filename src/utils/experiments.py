@@ -15,6 +15,7 @@ from src.agents import (
     PhaseCirculation,
     Vehicule,
 )
+from src.communication import CoordinateurTrafic
 from src.environment import ReseauRoutier
 from src.simulation import SimulateurTrafic, StrategieCycleFixe
 from src.utils.metrics import CollecteurMetriques, ResultatMetriques
@@ -33,6 +34,9 @@ class ScenarioTrafic:
     vitesse_vehicule: float = 10.0
     distance_securite: float = 5.0
     graine: Optional[int] = None
+    mode_adaptatif: bool = False
+    utiliser_coordination: bool = False
+    duree_min_vert_adaptatif: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,13 @@ def executer_experience(
         )
 
     agents: dict[str, AgentIntersection] = {}
+    est_adaptatif = scenario.mode_adaptatif or scenario.utiliser_coordination
+    duree_min_vert = (
+        scenario.duree_min_vert_adaptatif
+        if scenario.duree_min_vert_adaptatif is not None
+        else min(2.0, scenario.strategie.duree_vert)
+    )
+
     for intersection_id in sorted(scenario.reseau.intersections.keys()):
         agent_id = f"AG_{intersection_id}"
         phase_init = (
@@ -119,12 +130,29 @@ def executer_experience(
             if phases_initiales
             else PhaseCirculation.NORD_SUD_VERT
         )
-        agents[agent_id] = scenario.strategie.creer_agent(
-            agent_id=agent_id,
-            intersection_id=intersection_id,
-            reseau=scenario.reseau,
-            phase_initiale=phase_init,
-        )
+        if est_adaptatif:
+            agents[agent_id] = AgentIntersection(
+                id=agent_id,
+                intersection_id=intersection_id,
+                reseau=scenario.reseau,
+                phase_actuelle=phase_init,
+                duree_min_vert=duree_min_vert,
+                duree_max_vert=scenario.strategie.duree_vert,
+                duree_orange=scenario.strategie.duree_orange,
+            )
+        else:
+            agents[agent_id] = scenario.strategie.creer_agent(
+                agent_id=agent_id,
+                intersection_id=intersection_id,
+                reseau=scenario.reseau,
+                phase_initiale=phase_init,
+            )
+
+    coordinateur: Optional[CoordinateurTrafic] = None
+    if scenario.utiliser_coordination:
+        coordinateur = CoordinateurTrafic(scenario.reseau)
+        for agent_id in sorted(agents.keys()):
+            coordinateur.enregistrer_agent(agents[agent_id])
 
     simulateur = SimulateurTrafic(
         reseau=scenario.reseau,
@@ -133,6 +161,8 @@ def executer_experience(
         strategie=scenario.strategie,
         vitesse_vehicule=scenario.vitesse_vehicule,
         distance_securite=scenario.distance_securite,
+        coordinateur=coordinateur,
+        mode_adaptatif=scenario.mode_adaptatif,
     )
 
     collecteur = CollecteurMetriques()
