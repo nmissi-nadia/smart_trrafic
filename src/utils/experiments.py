@@ -37,6 +37,8 @@ class ScenarioTrafic:
     mode_adaptatif: bool = False
     utiliser_coordination: bool = False
     duree_min_vert_adaptatif: Optional[float] = None
+    taux_arrivee: float = 0.0
+    depart_entrees_uniquement: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,11 +61,83 @@ def _atteignable(reseau: ReseauRoutier, depart: str, arrivee: str) -> bool:
     return arrivee in vus
 
 
+def _voisins_distincts(reseau: ReseauRoutier, intersection_id: str) -> set[str]:
+    """Retourne les identifiants des intersections directement reliées (amont ou aval)."""
+    voisins = {r.destination_id for r in reseau.obtenir_routes_sortantes(intersection_id)}
+    voisins.update(r.origine_id for r in reseau.obtenir_routes_entrantes(intersection_id))
+    voisins.discard(intersection_id)
+    return voisins
+
+
+def identifier_carrefours(reseau: ReseauRoutier) -> list[str]:
+    """Identifie les carrefours (>= 2 voisins distincts) devant recevoir un agent de feu."""
+    carrefours = sorted(
+        iid for iid in reseau.intersections if len(_voisins_distincts(reseau, iid)) >= 2
+    )
+    if carrefours:
+        return carrefours
+    return sorted(reseau.intersections.keys())
+
+
+def identifier_points_bord(reseau: ReseauRoutier) -> list[str]:
+    """Identifie les points d'entrée/sortie situés en bordure du réseau (1 voisin)."""
+    return sorted(
+        iid for iid in reseau.intersections if len(_voisins_distincts(reseau, iid)) == 1
+    )
+
+
+def _generer_vehicule_entree_sortie(
+    reseau: ReseauRoutier,
+    vehicule_id: str,
+    rng: random.Random,
+    progression_aleatoire: bool = False,
+) -> Optional[Vehicule]:
+    """Crée un véhicule partant d'une entrée vers une autre sortie atteignable."""
+    bords = identifier_points_bord(reseau)
+    routes_entree = [
+        r
+        for bid in bords
+        for r in reseau.obtenir_routes_sortantes(bid)
+    ]
+    if not routes_entree:
+        routes_entree = sorted(reseau.routes.values(), key=lambda r: r.id)
+    if not routes_entree:
+        return None
+
+    route = rng.choice(sorted(routes_entree, key=lambda r: r.id))
+    voie = rng.choice(route.voies)
+
+    cibles = bords if len(bords) >= 2 else sorted(reseau.intersections.keys())
+    destinations_possibles = sorted(
+        iid
+        for iid in cibles
+        if iid != route.origine_id and _atteignable(reseau, route.destination_id, iid)
+    )
+    if not destinations_possibles:
+        return None
+
+    destination_id = rng.choice(destinations_possibles)
+    progression = (
+        round(rng.uniform(0.0, max(0.0, route.longueur - 1.0)), 2)
+        if progression_aleatoire
+        else 0.0
+    )
+    return Vehicule(
+        id=vehicule_id,
+        route_id=route.id,
+        voie_index=voie.index,
+        progression=progression,
+        destination_id=destination_id,
+        direction=route.direction,
+    )
+
+
 def generer_vehicules_aleatoires(
     reseau: ReseauRoutier,
     nombre_vehicules: int,
     graine: Optional[int] = None,
     distance_securite: float = 5.0,
+    depart_entrees_uniquement: bool = False,
 ) -> GestionnaireVehicules:
     """Génère des véhicules valides de façon reproductible à partir d'une graine aléatoire."""
     gestionnaire = GestionnaireVehicules(reseau, distance_securite=distance_securite)
@@ -81,28 +155,37 @@ def generer_vehicules_aleatoires(
 
     while generes < nombre_vehicules and tentatives < max_tentatives:
         tentatives += 1
-        route = rng.choice(routes_disponibles)
-        voie = rng.choice(route.voies)
-        # Chercher les destinations atteignables depuis la fin de cette route
-        destinations_possibles = sorted(
-            iid
-            for iid in reseau.intersections
-            if iid != route.origine_id and _atteignable(reseau, route.destination_id, iid)
-        )
-        if not destinations_possibles:
-            continue
+        if depart_entrees_uniquement:
+            vehicule = _generer_vehicule_entree_sortie(
+                reseau=reseau,
+                vehicule_id=f"VEH_{generes + 1}",
+                rng=rng,
+                progression_aleatoire=False,
+            )
+            if vehicule is None:
+                continue
+        else:
+            route = rng.choice(routes_disponibles)
+            voie = rng.choice(route.voies)
+            destinations_possibles = sorted(
+                iid
+                for iid in reseau.intersections
+                if iid != route.origine_id and _atteignable(reseau, route.destination_id, iid)
+            )
+            if not destinations_possibles:
+                continue
 
-        destination_id = rng.choice(destinations_possibles)
-        progression = round(rng.uniform(0.0, max(0.0, route.longueur - 1.0)), 2)
+            destination_id = rng.choice(destinations_possibles)
+            progression = round(rng.uniform(0.0, max(0.0, route.longueur - 1.0)), 2)
 
-        vehicule = Vehicule(
-            id=f"VEH_{generes + 1}",
-            route_id=route.id,
-            voie_index=voie.index,
-            progression=progression,
-            destination_id=destination_id,
-            direction=route.direction,
-        )
+            vehicule = Vehicule(
+                id=f"VEH_{generes + 1}",
+                route_id=route.id,
+                voie_index=voie.index,
+                progression=progression,
+                destination_id=destination_id,
+                direction=route.direction,
+            )
         try:
             gestionnaire.ajouter_vehicule(vehicule)
             generes += 1
@@ -126,6 +209,7 @@ def executer_experience(
             nombre_vehicules=scenario.nombre_vehicules,
             graine=scenario.graine,
             distance_securite=scenario.distance_securite,
+            depart_entrees_uniquement=scenario.depart_entrees_uniquement,
         )
 
     agents: dict[str, AgentIntersection] = {}
@@ -136,7 +220,7 @@ def executer_experience(
         else min(2.0, scenario.strategie.duree_vert)
     )
 
-    for intersection_id in sorted(scenario.reseau.intersections.keys()):
+    for intersection_id in identifier_carrefours(scenario.reseau):
         agent_id = f"AG_{intersection_id}"
         phase_init = (
             phases_initiales.get(intersection_id, PhaseCirculation.NORD_SUD_VERT)
@@ -181,8 +265,26 @@ def executer_experience(
     collecteur = CollecteurMetriques()
     duree_totale = scenario.nombre_cycles * scenario.strategie.duree_cycle_complet
     nombre_pas = max(1, int(round(duree_totale / scenario.dt)))
+    rng_arrivees = random.Random(scenario.graine)
+    compteur_vehicules = len(gestionnaire.vehicules)
 
     for _ in range(nombre_pas):
+        if scenario.taux_arrivee > 0:
+            probabilite = min(1.0, scenario.taux_arrivee * scenario.dt)
+            if rng_arrivees.random() < probabilite:
+                compteur_vehicules += 1
+                nouveau = _generer_vehicule_entree_sortie(
+                    reseau=scenario.reseau,
+                    vehicule_id=f"VEH_{compteur_vehicules}",
+                    rng=rng_arrivees,
+                    progression_aleatoire=False,
+                )
+                if nouveau is not None:
+                    try:
+                        gestionnaire.ajouter_vehicule(nouveau)
+                    except CollisionVoieError:
+                        pass
+
         simulateur.executer_pas(scenario.dt)
         collecteur.enregistrer_pas(
             gestionnaire=gestionnaire,
