@@ -33,6 +33,7 @@ class Vehicule:
     destination_id: str
     direction: Direction
     etat: EtatVehicule = EtatVehicule.EN_ATTENTE
+    prioritaire: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id.strip():
@@ -48,6 +49,10 @@ class Vehicule:
         if not math.isfinite(self.progression) or self.progression < 0:
             raise PositionVehiculeInvalideError(
                 f"La progression du véhicule '{self.id}' doit être finie et >= 0 (reçu {self.progression})."
+            )
+        if not isinstance(self.prioritaire, bool):
+            raise PositionVehiculeInvalideError(
+                f"L'attribut 'prioritaire' du véhicule '{self.id}' doit être un booléen."
             )
 
     def valider_dans_reseau(self, reseau: ReseauRoutier) -> Route:
@@ -103,6 +108,10 @@ class Vehicule:
     def est_arrive(self) -> bool:
         """Indique si le véhicule a atteint sa destination finale."""
         return self.etat == EtatVehicule.ARRIVE
+
+    def est_prioritaire(self) -> bool:
+        """Indique si le véhicule est prioritaire (ambulance, police, pompiers)."""
+        return self.prioritaire
 
     def deplacer(
         self,
