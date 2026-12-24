@@ -108,13 +108,32 @@ def afficher_grille(
 
 
 def demonstrer_grille_simulation(reseau: ReseauRoutier) -> None:
-    """Exécute une courte simulation visuelle pas à pas sur la grille."""
-    print("\n--- [Étapes 1, 2, 3 & 5] Simulation visuelle sur grille (Cycle Fixe) ---")
+    """Exécute une courte simulation visuelle pas à pas avec décisions coordonnées."""
+    print("\n--- [Étapes 1 à 5] Simulation visuelle sur grille (Mode Adaptatif & Coordonné) ---")
     print("Légende : '.' = route libre | '1','2','3' = véhicules V1,V2,V3 | V=Vert, O=Orange, R=Rouge")
 
-    strategie = StrategieCycleFixe(duree_vert=4.0, duree_orange=2.0)
-    ag_c1 = strategie.creer_agent("AG_C1", "I_C1", reseau, PhaseCirculation.NORD_SUD_VERT)
-    ag_c2 = strategie.creer_agent("AG_C2", "I_C2", reseau, PhaseCirculation.EST_OUEST_VERT)
+    ag_c1 = AgentIntersection(
+        "AG_C1",
+        "I_C1",
+        reseau,
+        phase_actuelle=PhaseCirculation.NORD_SUD_VERT,
+        duree_min_vert=2.0,
+        duree_max_vert=10.0,
+        duree_orange=2.0,
+    )
+    ag_c2 = AgentIntersection(
+        "AG_C2",
+        "I_C2",
+        reseau,
+        phase_actuelle=PhaseCirculation.EST_OUEST_VERT,
+        duree_min_vert=2.0,
+        duree_max_vert=10.0,
+        duree_orange=2.0,
+    )
+
+    coordinateur = CoordinateurTrafic(reseau, seuil_congestion=2)
+    coordinateur.enregistrer_agent(ag_c1)
+    coordinateur.enregistrer_agent(ag_c2)
 
     gestionnaire = GestionnaireVehicules(reseau, distance_securite=5.0)
     gestionnaire.ajouter_vehicule(Vehicule("V1", "R_O_C1", 0, 50.0, "I_EST", Direction.EST))
@@ -125,8 +144,8 @@ def demonstrer_grille_simulation(reseau: ReseauRoutier) -> None:
         reseau=reseau,
         gestionnaire_vehicules=gestionnaire,
         agents={"AG_C1": ag_c1, "AG_C2": ag_c2},
-        strategie=strategie,
         vitesse_vehicule=20.0,
+        coordinateur=coordinateur,
     )
 
     afficher_grille(0.0, gestionnaire, ag_c1, ag_c2)
@@ -164,11 +183,16 @@ def demonstrer_coordination(reseau: ReseauRoutier) -> None:
 
 
 def demonstrer_baseline_et_metriques(reseau: ReseauRoutier) -> None:
-    """Exécute la baseline classique sur deux scénarios et affiche les métriques."""
-    print("\n--- [Étape 6] Métriques comparatives de la baseline (Cycle Fixe) ---")
-    strategie = StrategieCycleFixe(duree_vert=5.0, duree_orange=2.0)
+    """Compare la baseline à cycle fixe et le mode adaptatif coordonné (Étape 6)."""
+    print("\n--- [Étape 6] Comparaison Baseline (Cycle Fixe) vs SMA Coordonné ---")
+    strategie = StrategieCycleFixe(duree_vert=8.0, duree_orange=2.0)
 
-    for nom, nb_veh in [("Scénario 1 - Trafic fluide", 4), ("Scénario 2 - Trafic dense", 12)]:
+    configs = [
+        ("Scénario Dense - Baseline Cycle Fixe", 12, False, False),
+        ("Scénario Dense - SMA Adaptatif Coordonné", 12, True, True),
+    ]
+
+    for nom, nb_veh, adaptatif, coordination in configs:
         scenario = ScenarioTrafic(
             nom=nom,
             reseau=reseau,
@@ -177,6 +201,9 @@ def demonstrer_baseline_et_metriques(reseau: ReseauRoutier) -> None:
             nombre_cycles=3,
             vitesse_vehicule=10.0,
             graine=42,
+            mode_adaptatif=adaptatif,
+            utiliser_coordination=coordination,
+            duree_min_vert_adaptatif=2.0,
         )
         print()
         print(formater_resume(executer_experience(scenario)))
