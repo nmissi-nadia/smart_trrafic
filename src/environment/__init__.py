@@ -7,6 +7,7 @@ from src.environment.exceptions import (
     ErreurReseau,
     ValidationReseauError,
 )
+from src.environment.grid import construire_grille
 from src.environment.network import ReseauRoutier
 from src.environment.spatial import Direction, Position
 
@@ -21,4 +22,5 @@ __all__ = [
     "Route",
     "ValidationReseauError",
     "Voie",
+    "construire_grille",
 ]
